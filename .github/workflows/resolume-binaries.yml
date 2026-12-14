@@ -1,0 +1,89 @@
+# Prebuilt binaries of this branch for Resolume's build machines and CI, so they don't build sccache
+# with cargo. Every push publishes a prerelease tagged resolume-<sha>, which Resolume's
+# tools/sccache/install.sh downloads for the revision it pins.
+name: resolume-binaries
+on:
+  push:
+    branches: [ clang-tidy ]
+  workflow_dispatch:
+
+concurrency:
+  group: resolume-binaries-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    container: ${{ fromJson(matrix.container || '{"image":null}') }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-musl
+            container: '{"image": "messense/rust-musl-cross:x86_64-musl"}'
+          - os: windows-2022
+            target: x86_64-pc-windows-msvc
+            rustflags: -Ctarget-feature=+crt-static
+            exe: .exe
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            macosx_deployment_target: 11.0
+          - os: macos-14
+            target: aarch64-apple-darwin
+            macosx_deployment_target: 11.0
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install rust
+        uses: ./.github/actions/rust-toolchain
+        with:
+          target: ${{ matrix.target }}
+        if: ${{ !matrix.container }}
+
+      - name: Build
+        shell: bash
+        run: |
+          cargo build --locked --release --bin sccache --target ${{ matrix.target }} --features=openssl/vendored
+          mkdir dist
+          cp target/${{ matrix.target }}/release/sccache${{ matrix.exe }} dist/sccache-${{ matrix.target }}${{ matrix.exe }}
+        env:
+          MACOSX_DEPLOYMENT_TARGET: ${{ matrix.macosx_deployment_target }}
+          RUSTFLAGS: ${{ matrix.rustflags }}
+          CARGO_PROFILE_RELEASE_LTO: "true"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sccache-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish
+        working-directory: dist
+        run: |
+          sha256sum sccache-* > SHA256SUMS
+          tag="resolume-${GITHUB_SHA}"
+          if gh release view "$tag" &>/dev/null; then
+            gh release upload "$tag" --clobber sccache-* SHA256SUMS
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease \
+              --title "Resolume build ${GITHUB_SHA::10}" \
+              --notes "Built from ${GITHUB_REF_NAME} at ${GITHUB_SHA}." \
+              sccache-* SHA256SUMS
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
