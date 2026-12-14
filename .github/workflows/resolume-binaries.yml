@@ -28,10 +28,12 @@ jobs:
             target: x86_64-pc-windows-msvc
             rustflags: -Ctarget-feature=+crt-static
             exe: .exe
+            # Git Bash's perl lacks modules the vendored OpenSSL configure needs
+            openssl_src_perl: C:/Strawberry/perl/bin/perl.exe
           - os: macos-15-intel
             target: x86_64-apple-darwin
             macosx_deployment_target: 11.0
-          - os: macos-14
+          - os: macos-15
             target: aarch64-apple-darwin
             macosx_deployment_target: 11.0
     steps:
@@ -52,6 +54,7 @@ jobs:
         env:
           MACOSX_DEPLOYMENT_TARGET: ${{ matrix.macosx_deployment_target }}
           RUSTFLAGS: ${{ matrix.rustflags }}
+          OPENSSL_SRC_PERL: ${{ matrix.openssl_src_perl }}
           CARGO_PROFILE_RELEASE_LTO: "true"
 
       - uses: actions/upload-artifact@v7
