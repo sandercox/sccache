@@ -54,7 +54,7 @@ jobs:
         env:
           MACOSX_DEPLOYMENT_TARGET: ${{ matrix.macosx_deployment_target }}
           RUSTFLAGS: ${{ matrix.rustflags }}
-          OPENSSL_SRC_PERL: ${{ matrix.openssl_src_perl }}
+          OPENSSL_SRC_PERL: ${{ matrix.openssl_src_perl || 'perl' }}
           CARGO_PROFILE_RELEASE_LTO: "true"
 
       - uses: actions/upload-artifact@v7
