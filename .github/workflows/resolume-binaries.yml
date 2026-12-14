@@ -33,7 +33,8 @@ jobs:
           - os: macos-15-intel
             target: x86_64-apple-darwin
             macosx_deployment_target: 11.0
-          - os: macos-15
+          # Cross-compiled: hosted arm64 macOS runners are often unavailable
+          - os: macos-15-intel
             target: aarch64-apple-darwin
             macosx_deployment_target: 11.0
     steps:
